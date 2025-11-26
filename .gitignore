@@ -1,0 +1,52 @@
+# === Python básico ===
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pkl
+*.egg-info/
+.eggs/
+
+# === Entorno virtual ===
+venv/
+.env/
+.venv/
+
+# === Base de datos local (SQLite) ===
+smart_band.db
+*.sqlite
+*.sqlite3
+
+# === Logs / dumps ===
+*.log
+logs/
+dump.rdb
+
+# === Configuración local / secrets ===
+*.env.local
+.env.*
+.envrc
+
+# === Editor / IDE ===
+
+# VSCode
+.vscode/
+.history/
+
+# PyCharm / JetBrains
+.idea/
+
+# === Sistema operativo ===
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# === Otros ===
+dist/
+build/
