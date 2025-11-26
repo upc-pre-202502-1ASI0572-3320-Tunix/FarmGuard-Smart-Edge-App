@@ -26,7 +26,36 @@ Cualquier request que no use esas credenciales será rechazada con `401`.
 
 ---
 
-## 2. Instalación
+## 2. Arquitectura de Sincronización
+
+Este servicio Edge implementa un patrón **Store-and-Forward** para enviar datos a una API externa:
+
+```
+ESP32 → Edge Service → SQLite (buffer) → Worker Background → API Externa
+         ↓ 200 OK
+   Respuesta inmediata
+```
+
+### Características:
+
+- ✅ **Respuesta rápida al IoT**: El ESP32 recibe confirmación inmediata sin esperar la API externa
+- ✅ **Tolerancia a fallos**: Si la API externa falla, los datos se guardan localmente y se reintenta automáticamente
+- ✅ **Reintentos automáticos**: Hasta 3 reintentos con backoff exponencial
+- ✅ **Monitoreo**: Endpoints para ver estado de sincronización
+- ✅ **Sin pérdida de datos críticos**: Cada medición de salud se envía individualmente (no promedios)
+
+### Campos Internos de Sincronización:
+
+Los siguientes campos se agregan **solo internamente** en SQLite (no afectan el contrato con IoT ni API externa):
+
+- `sync_status`: Estado de sincronización (`pending`, `sent`, `failed`)
+- `sent_at`: Timestamp de envío exitoso
+- `retry_count`: Número de reintentos realizados
+- `last_error`: Último mensaje de error (si falló)
+
+---
+
+## 3. Instalación
 
 1. Clonar o descargar este repositorio.
 
@@ -52,9 +81,30 @@ Cualquier request que no use esas credenciales será rechazada con `401`.
    python -m pip install -r requirements.txt
    ```
 
+4. **(Opcional)** Configurar API externa:
+
+   Copia el archivo `.env.example` a `.env` y configura las variables:
+
+   ```bash
+   # Windows
+   copy .env.example .env
+   
+   # Linux/Mac
+   cp .env.example .env
+   ```
+
+   Edita `.env` con la URL y credenciales de tu API externa:
+
+   ```env
+   EXTERNAL_API_URL=https://tu-api-externa.com/endpoint
+   EXTERNAL_API_KEY=tu-api-key-aqui
+   ```
+
+   > 💡 Si no configuras la API externa, el servicio funcionará normalmente pero los registros quedarán en estado `pending`.
+
 ---
 
-## 3. Ejecución
+## 4. Ejecución
 
 Con el entorno virtual activado:
 
@@ -68,11 +118,14 @@ Verás algo similar:
 * Serving Flask app 'app'
 * Debug mode: on
 * Running on http://127.0.0.1:5000
+INFO:health.infrastructure.sync_service:Sync service started
+INFO:health.infrastructure.sync_service:Sync worker started. Checking every 10 seconds...
 ```
 
-En el primer request se inicializa la base de datos SQLite `smart_band.db`
-y se crea el dispositivo de prueba `smart-band-001` con API key
-`test-api-key-123`.
+En el primer request se inicializa:
+- Base de datos SQLite `smart_band.db`
+- Dispositivo de prueba `smart-band-001` con API key `test-api-key-123`
+- **Worker de sincronización en background** (revisa datos pendientes cada 10 segundos)
 
 > 💡 Si cambias el modelo y obtienes errores de columnas inexistentes,
 > puedes borrar el archivo `smart_band.db` y volver a ejecutar `python app.py`
@@ -80,7 +133,7 @@ y se crea el dispositivo de prueba `smart-band-001` con API key
 
 ---
 
-## 4. Autenticación (IAM simplificado)
+## 5. Autenticación (IAM simplificado)
 
 Toda request al endpoint debe autenticarse con:
 
@@ -114,7 +167,9 @@ también con `401`.
 
 ---
 
-## 5. Endpoint disponible
+## 6. Endpoints disponibles
+
+### 6.1 Recepción de Datos del IoT
 
 ### POST `/api/v1/health-monitoring/data-records`
 
@@ -237,3 +292,165 @@ Crea un registro de datos vitales para el dispositivo.
 5. Click en **Send**.  
    Deberías ver un **`201 CREATED`** con el JSON del registro y los campos
    `bpm_status` y `temperature_status`.
+
+---
+
+## 7. Endpoints de Monitoreo
+
+### 7.1 GET `/api/v1/monitoring/sync-status`
+
+Obtiene estadísticas del estado de sincronización.
+
+- **URL local**
+
+  ```text
+  http://127.0.0.1:5000/api/v1/monitoring/sync-status
+  ```
+
+- **Headers**: Ninguno requerido
+
+- **Respuesta 200 (ejemplo)**
+
+  ```json
+  {
+    "total_records": 150,
+    "pending": 5,
+    "sent": 140,
+    "failed": 5,
+    "sync_rate": "93.3%"
+  }
+  ```
+
+### 7.2 GET `/api/v1/monitoring/failed-records`
+
+Obtiene lista de registros que fallaron al sincronizar (últimos 50).
+
+- **URL local**
+
+  ```text
+  http://127.0.0.1:5000/api/v1/monitoring/failed-records
+  ```
+
+- **Headers**: Ninguno requerido
+
+- **Respuesta 200 (ejemplo)**
+
+  ```json
+  {
+    "count": 2,
+    "records": [
+      {
+        "id": 45,
+        "device_id": "smart-band-001",
+        "created_at": "2025-11-26T02:05:00Z",
+        "retry_count": 3,
+        "last_error": "Connection error"
+      },
+      {
+        "id": 42,
+        "device_id": "smart-band-001",
+        "created_at": "2025-11-26T02:00:00Z",
+        "retry_count": 3,
+        "last_error": "API returned 500: Internal Server Error"
+      }
+    ]
+  }
+  ```
+
+---
+
+## 8. Configuración de la API Externa
+
+Para configurar la API externa, edita el archivo `.env` (copiado desde `.env.example`):
+
+```env
+# URL del endpoint de la API externa
+EXTERNAL_API_URL=https://tu-api-externa.com/endpoint
+
+# API Key o token de autenticación
+EXTERNAL_API_KEY=tu-api-key-aqui
+
+# Timeout en segundos para requests a la API externa
+EXTERNAL_API_TIMEOUT=5
+
+# Número máximo de reintentos por registro fallido
+MAX_RETRIES=3
+
+# Intervalo en segundos entre ciclos de sincronización
+SYNC_INTERVAL=10
+
+# Cantidad de registros a procesar por ciclo
+SYNC_BATCH_SIZE=10
+```
+
+### Ajustar Formato de Payload
+
+Si tu API externa requiere un formato específico, edita la función `_prepare_payload()` en:
+
+```
+health/infrastructure/sync_service.py
+```
+
+Ejemplo actual:
+
+```python
+def _prepare_payload(self, record: HealthRecord) -> dict:
+    return {
+        "device_id": record.device_id,
+        "bpm": record.bpm,
+        "bpm_status": record.bpm_status,
+        "temperature": record.temperature,
+        "temperature_status": record.temperature_status,
+        "location": record.location,
+        "timestamp": record.created_at.isoformat() + "Z"
+    }
+```
+
+### Ajustar Headers de Autenticación
+
+Si tu API externa usa otro método de autenticación, edita los headers en `_send_record()`:
+
+```python
+headers = {
+    "Content-Type": "application/json",
+    "Authorization": f"Bearer {EXTERNAL_API_KEY}",  # OAuth/JWT
+    # o usa: "X-API-Key": EXTERNAL_API_KEY  # API Key simple
+}
+```
+
+---
+
+## 9. Logs y Monitoreo
+
+El servicio de sincronización emite logs informativos:
+
+```
+INFO:health.infrastructure.sync_service:Sync service started
+INFO:health.infrastructure.sync_service:Sync worker started. Checking every 10 seconds...
+INFO:health.infrastructure.sync_service:Found 3 records to sync
+INFO:health.infrastructure.sync_service:Sending record 45 to external API...
+INFO:health.infrastructure.sync_service:✓ Record 45 sent successfully
+WARNING:health.infrastructure.sync_service:✗ Record 46 failed (attempt 1/3). Error: Request timeout
+ERROR:health.infrastructure.sync_service:✗ Record 47 failed permanently after 3 retries. Error: Connection error
+```
+
+---
+
+## 10. Notas Importantes
+
+### Diferencias con Datos Agrícolas
+
+A diferencia de sistemas de agricultura IoT que pueden promediar datos:
+
+- ❌ **NO se promedian mediciones**: Cada lectura de salud se envía individualmente
+- ✅ **Cada dato es crítico**: Un pico anómalo puede indicar emergencia médica
+- ✅ **Trazabilidad completa**: Todos los registros se guardan con su timestamp original
+- ✅ **Reintentos inteligentes**: Si falla el envío, se reintenta automáticamente
+
+### Pérdida de Datos del IoT
+
+- Si el ESP32 pierde conexión y no logra enviar un dato → **se pierde**
+- El Edge no almacena datos históricos del dispositivo
+- El dispositivo envía periódicamente y si falla, intenta en el siguiente ciclo
+- Una vez el dato llega al Edge, **se garantiza su persistencia y sincronización**
+
