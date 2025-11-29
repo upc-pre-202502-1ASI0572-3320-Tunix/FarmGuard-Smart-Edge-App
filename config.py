@@ -1,5 +1,25 @@
 """Configuration for external API synchronization."""
 import os
+import socket
+
+# Server Configuration (para ESP32)
+SERVER_HOST = os.getenv("SERVER_HOST", "0.0.0.0")  # Escucha en todas las interfaces
+SERVER_PORT = int(os.getenv("SERVER_PORT", "5000"))
+
+# Obtener IP local de la máquina
+def get_local_ip():
+    """Obtiene la IP local de la máquina para usarla en ESP32."""
+    try:
+        # Conecta a un servidor público (no envía datos)
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+LOCAL_IP = get_local_ip()
 
 # External API Configuration
 EXTERNAL_API_URL = os.getenv("EXTERNAL_API_URL", "https://api-externa.com/health-data")

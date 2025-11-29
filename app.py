@@ -31,4 +31,5 @@ def setup():
         sync_service.start()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    # Ejecutar en 0.0.0.0 permite conexiones desde cualquier interfaz de red (incluyendo ESP32)
+    app.run(host="0.0.0.0", port=5000, debug=True, threaded=True)

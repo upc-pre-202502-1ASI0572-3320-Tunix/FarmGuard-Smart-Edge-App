@@ -35,8 +35,16 @@ class DeviceRepository:
         Returns:
             Device: The test device entity.
         """
+        # Crear dispositivo smart-band-001 (para ESP32)
         device, _ = DeviceModel.get_or_create(
+            device_id="smart-band-001",
+            defaults={"api_key": "test-api-key-123", "created_at": "2025-06-04T23:23:00Z"}
+        )
+
+        # Crear dispositivo collar-001 (legacy)
+        DeviceModel.get_or_create(
             device_id="collar-001",
             defaults={"api_key": "test-api-key-123", "created_at": "2025-06-04T23:23:00Z"}
         )
+
         return Device(device.device_id, device.api_key, device.created_at)

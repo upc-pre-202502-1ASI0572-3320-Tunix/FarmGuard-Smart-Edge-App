@@ -13,7 +13,8 @@ health_record_service = HealthRecordApplicationService()
 def create_health_record():
     """Handle POST requests to create a health record.
 
-    Expects JSON with device_id, bpm, and optional created_at.
+    Expects JSON with device_id, bpm, temperature, and location.
+    created_at se genera automáticamente en el servidor si no se proporciona.
 
     Returns:
         tuple: (JSON response, status code).
@@ -29,6 +30,7 @@ def create_health_record():
         bpm = data["bpm"]
         temperature = data["temperature"]
         location = data["location"]
+        # created_at es opcional - se genera automáticamente en el servidor
         created_at = data.get("created_at")
 
         record = health_record_service.create_health_record(

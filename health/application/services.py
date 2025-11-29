@@ -1,4 +1,5 @@
 """Application services for the Health-bounded context."""
+from typing import Optional
 
 from health.domain.entities import HealthRecord
 from health.domain.services import HealthRecordService
@@ -20,7 +21,7 @@ class HealthRecordApplicationService:
         bpm: float,
         temperature: float,
         location: str,
-        created_at: str | None,
+        created_at: Optional[str],
         api_key: str,
     ) -> HealthRecord:    
         """Create a health record after validating the device.

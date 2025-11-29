@@ -1,5 +1,6 @@
 """Domain services for the Health-bounded context."""
 from datetime import datetime, timezone
+from typing import Optional
 
 from dateutil.parser import parse
 
@@ -14,7 +15,7 @@ class HealthRecordService:
         """
 
     @staticmethod
-    def create_record(device_id: str, bpm: float, temperature: float, location: str, created_at: str | None) -> HealthRecord:
+    def create_record(device_id: str, bpm: float, temperature: float, location: str, created_at: Optional[str]) -> HealthRecord:
 
         """Create a new health record.
 
